@@ -14,10 +14,13 @@
 
 #include <sys/stat.h>
 #include <sstream>
+#include <filesystem>
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/image.hpp"
 #include "opencv2/opencv.hpp"
 #include "cv_bridge/cv_bridge.h"
+
+namespace fs = std::filesystem;
 
 class ImgReceiverNode : public rclcpp::Node
 {
@@ -29,11 +32,16 @@ public:
         dir_ = this->declare_parameter("dir", dir_);
         sub_ = this->create_subscription<sensor_msgs::msg::Image>(sub_topic_, 10, std::bind(&ImgReceiverNode::image_callback, this, std::placeholders::_1));
         RCLCPP_WARN(this->get_logger(), "Stereo sensor image collection node started! sub_topic: %s, save_num: %d, saved dir: %s", sub_topic_.data(), save_num_, dir_.data());
-        if (access(dir_.c_str(), W_OK))
+        if (!fs::exists(dir_))
         {
-            RCLCPP_ERROR(this->get_logger(), "saved dir [%s] is not existed", dir_.c_str());
-            rclcpp::shutdown();
-            return;
+            if (!fs::create_directory(dir_))
+            {
+                RCLCPP_ERROR_STREAM(this->get_logger(), "\033[31m=> failed to create save dir: " << dir_ << "\033[0m");
+            }
+            else
+            {
+                RCLCPP_INFO_STREAM(this->get_logger(), "\033[31m=> create save dir: " << dir_ << "\033[0m");
+            }
         }
     }
 

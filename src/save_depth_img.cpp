@@ -14,10 +14,13 @@
 
 #include <sys/stat.h>
 #include <sstream>
+#include <filesystem>
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/image.hpp"
 #include "opencv2/opencv.hpp"
 #include "cv_bridge/cv_bridge.h"
+
+namespace fs = std::filesystem;
 
 class ImgReceiverNode : public rclcpp::Node
 {
@@ -26,14 +29,21 @@ public:
     {
         this->declare_parameter("save_num", 1);
         this->get_parameter("save_num", save_num_);
+        this->declare_parameter("key", false);
+        this->get_parameter("key", key_);
         dir_ = this->declare_parameter("dir", dir_);
         sub_ = this->create_subscription<sensor_msgs::msg::Image>(sub_topic_, 10, std::bind(&ImgReceiverNode::image_callback, this, std::placeholders::_1));
         RCLCPP_INFO(this->get_logger(), "Depth image collection node started! sub_topic: %s, save_num: %d, saved dir: %s", sub_topic_.data(), save_num_, dir_.data());
-        if (access(dir_.c_str(), W_OK))
+        if (!fs::exists(dir_))
         {
-            RCLCPP_ERROR(this->get_logger(), "saved dir [%s] is not existed", dir_.c_str());
-            rclcpp::shutdown();
-            return;
+            if (!fs::create_directory(dir_))
+            {
+                RCLCPP_ERROR_STREAM(this->get_logger(), "\033[31m=> failed to create save dir: " << dir_ << "\033[0m");
+            }
+            else
+            {
+                RCLCPP_INFO_STREAM(this->get_logger(), "\033[31m=> create save dir: " << dir_ << "\033[0m");
+            }
         }
     }
 
@@ -41,6 +51,16 @@ private:
     void image_callback(const sensor_msgs::msg::Image::SharedPtr msg)
     {
         RCLCPP_INFO_ONCE(this->get_logger(), "\033[31m=> Receive depth img\033[0m");
+        // 当前接收时间
+        rclcpp::Time now = this->get_clock()->now();
+        // 消息内的时间戳
+        rclcpp::Time stamp = msg->header.stamp;
+        // 计算延迟（秒）
+        double delay = (now - stamp).seconds();
+        RCLCPP_INFO(this->get_logger(), "-+ depth msg: sec = %.5f", stamp.seconds());
+        RCLCPP_INFO(this->get_logger(), "-+ system: sec = %.5f", now.seconds());
+        RCLCPP_INFO(this->get_logger(), "=> delay: %.5f seconds", delay);
+        RCLCPP_INFO(this->get_logger(), "=> ==========================");
 
         // check whether the image encoding is NV12
         if (msg->encoding != "mono16")
@@ -58,7 +78,7 @@ private:
 
         // detect the keyboard and press the enter key
         RCLCPP_INFO_ONCE(this->get_logger(), "\033[92m=> Press Enter to save the image...\033[0m");
-        if (std::cin.get() == '\n')
+        if (key_ && std::cin.get() == '\n')
         {
             std::stringstream ss;
             ss << dir_ << "/depth_" << std::setw(3) << std::setfill('0') << save_num_ << ".png";
@@ -72,6 +92,7 @@ private:
     int save_num_ = 1;
     std::string dir_ = "./data/depth_imgs";
     std::string sub_topic_ = "/StereoNetNode/stereonet_depth";
+    bool key_ = false;
 };
 
 int main(int argc, char *argv[])
