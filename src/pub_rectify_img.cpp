@@ -15,7 +15,11 @@
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/image.hpp"
 #include "opencv2/opencv.hpp"
-#include "cv_bridge/cv_bridge.h"
+#ifdef CV_BRIDGE_CPP
+#include <cv_bridge/cv_bridge.hpp>
+#else
+#include <cv_bridge/cv_bridge.h>
+#endif
 #include <arm_neon.h>
 
 class PubRectifyImgsNode : public rclcpp::Node
