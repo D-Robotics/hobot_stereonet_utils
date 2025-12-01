@@ -84,9 +84,22 @@ ament_target_dependencies(pub_rectify_img
   OpenCV
 )
 
+add_executable(save_stereo_img_continue src/save_stereo_img_continue.cpp)
+target_include_directories(save_stereo_img_continue PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+target_compile_features(save_stereo_img_continue PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
+ament_target_dependencies(save_stereo_img_continue
+  rclcpp
+  sensor_msgs
+  cv_bridge
+  OpenCV
+)
+
 install(TARGETS save_stereo_img DESTINATION lib/${PROJECT_NAME})
 install(TARGETS save_depth_img DESTINATION lib/${PROJECT_NAME})
 install(TARGETS pub_rectify_img DESTINATION lib/${PROJECT_NAME})
+install(TARGETS save_stereo_img_continue DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 

@@ -33,7 +33,10 @@ public:
     {
         this->declare_parameter("save_num", 1);
         this->get_parameter("save_num", save_num_);
-        dir_ = this->declare_parameter("dir", dir_);
+        this->declare_parameter("sub_topic", "/image_combine_raw");
+        this->get_parameter("sub_topic", sub_topic_);
+        this->declare_parameter("dir", "./data/calib_imgs");
+        this->get_parameter("dir", dir_);
         sub_ = this->create_subscription<sensor_msgs::msg::Image>(sub_topic_, 10, std::bind(&ImgReceiverNode::image_callback, this, std::placeholders::_1));
         RCLCPP_WARN(this->get_logger(), "Stereo sensor image collection node started! sub_topic: %s, save_num: %d, saved dir: %s", sub_topic_.data(), save_num_, dir_.data());
         if (!fs::exists(dir_))
