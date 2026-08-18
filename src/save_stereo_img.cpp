@@ -15,6 +15,10 @@
 #include <sys/stat.h>
 #include <sstream>
 #include <filesystem>
+#include <atomic>
+#include <iomanip>
+#include <mutex>
+#include <thread>
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/image.hpp"
 #include "opencv2/opencv.hpp"
@@ -50,6 +54,24 @@ public:
                 RCLCPP_INFO_STREAM(this->get_logger(), "\033[31m=> create save dir: " << dir_ << "\033[0m");
             }
         }
+        // check the save request raised by the input thread at a high rate,
+        // so the cached image is saved right after Enter is pressed
+        save_timer_ = this->create_wall_timer(std::chrono::milliseconds(20), std::bind(&ImgReceiverNode::check_save, this));
+        input_thread_ = std::thread(&ImgReceiverNode::input_thread, this);
+        RCLCPP_INFO(this->get_logger(), "\033[92m=> Press Enter to save the image...\033[0m");
+    }
+
+    ~ImgReceiverNode()
+    {
+        join_input_thread();
+    }
+
+    void join_input_thread()
+    {
+        if (input_thread_.joinable())
+        {
+            input_thread_.join();
+        }
     }
 
 private:
@@ -64,6 +86,47 @@ private:
             return;
         }
 
+        // only cache the latest frame, so the saved image is always the one
+        // captured closest to the moment the user presses Enter
+        std::lock_guard<std::mutex> lock(latest_mtx_);
+        latest_msg_ = msg;
+    }
+
+    // runs in a dedicated thread: blocks on stdin and flags the next frame for saving
+    void input_thread()
+    {
+        char ch;
+        while (std::cin.get(ch))
+        {
+            if (ch == '\n')
+            {
+                save_requested_.store(true);
+                RCLCPP_INFO(this->get_logger(), "=> Enter key detected, will save on next check");
+            }
+        }
+    }
+
+    // runs on a timer: saves the cached frame right after Enter was pressed,
+    // independent of how fast the callback is consuming image messages
+    void check_save()
+    {
+        // check the flag first so we don't consume the request unless we actually try to save
+        if (!save_requested_.exchange(false))
+        {
+            return;
+        }
+
+        sensor_msgs::msg::Image::SharedPtr msg;
+        {
+            std::lock_guard<std::mutex> lock(latest_mtx_);
+            msg = latest_msg_;
+        }
+        if (!msg)
+        {
+            RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "=> Enter pressed but no image received yet, skip saving");
+            return;
+        }
+
         // get the width and height of the image
         int width = msg->width;
         int height = msg->height;
@@ -75,29 +138,36 @@ private:
         cv::Mat bgr_image;
         cv::cvtColor(nv12_image, bgr_image, cv::COLOR_YUV2BGR_NV12);
 
-        // detect the keyboard and press the enter key
-        RCLCPP_INFO_ONCE(this->get_logger(), "\033[92m=> Press Enter to save the image...\033[0m");
-        if (std::cin.get() == '\n')
-        {
-            std::stringstream ss;
-            ss << dir_ << "/combine_" << std::setw(3) << std::setfill('0') << save_num_ << ".png";
-            cv::imwrite(ss.str(), bgr_image);
-            RCLCPP_INFO(this->get_logger(), "\033[92m=> Image saved as [%s]\033[0m", ss.str().c_str());
-            save_num_++;
-        }
+        std::stringstream ss;
+        ss << dir_ << "/combine_" << std::setw(3) << std::setfill('0') << save_num_ << ".png";
+        cv::imwrite(ss.str(), bgr_image);
+        RCLCPP_INFO(this->get_logger(), "\033[92m=> Image saved as [%s], stamp: %ld.%09ld\033[0m",
+                    ss.str().c_str(), msg->header.stamp.sec, msg->header.stamp.nanosec);
+        ++save_num_;
     }
 
     rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr sub_;
+    rclcpp::TimerBase::SharedPtr save_timer_;
+    std::thread input_thread_;
     int save_num_ = 1;
     std::string dir_ = "./data/calib_imgs";
     std::string sub_topic_ = "/image_combine_raw";
+    std::mutex latest_mtx_;
+    sensor_msgs::msg::Image::SharedPtr latest_msg_;
+    std::atomic<bool> save_requested_{false};
 };
 
 int main(int argc, char *argv[])
 {
     rclcpp::init(argc, argv);
     auto node = std::make_shared<ImgReceiverNode>();
-    rclcpp::spin(node);
+    // use a multi-threaded executor: the executor's threads run the image
+    // callback and the save-check timer, while the node spawns its own thread
+    // to block on stdin without stalling callback processing
+    rclcpp::executors::MultiThreadedExecutor executor;
+    executor.add_node(node);
+    executor.spin();
+    node->join_input_thread();
     rclcpp::shutdown();
     return 0;
 }
