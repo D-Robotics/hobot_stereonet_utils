@@ -15,6 +15,9 @@
 cmake_minimum_required(VERSION 3.8)
 project(hobot_stereonet_utils)
 
+set(CMAKE_BUILD_TYPE "Release")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")
+
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
@@ -60,48 +63,7 @@ ament_target_dependencies(save_stereo_img
   OpenCV
 )
 
-add_executable(save_depth_img src/save_depth_img.cpp)
-target_include_directories(save_depth_img PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include>)
-target_compile_features(save_depth_img PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
-ament_target_dependencies(save_depth_img
-  rclcpp
-  sensor_msgs
-  cv_bridge
-  OpenCV
-)
-
-add_executable(pub_rectify_img src/pub_rectify_img.cpp)
-target_include_directories(pub_rectify_img PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include>)
-target_compile_features(pub_rectify_img PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
-ament_target_dependencies(pub_rectify_img
-  rclcpp
-  sensor_msgs
-  cv_bridge
-  OpenCV
-)
-
-add_executable(save_stereo_img_continue src/save_stereo_img_continue.cpp)
-target_include_directories(save_stereo_img_continue PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include>)
-target_compile_features(save_stereo_img_continue PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
-ament_target_dependencies(save_stereo_img_continue
-  rclcpp
-  sensor_msgs
-  cv_bridge
-  OpenCV
-)
-
 install(TARGETS save_stereo_img DESTINATION lib/${PROJECT_NAME})
-install(TARGETS save_depth_img DESTINATION lib/${PROJECT_NAME})
-install(TARGETS pub_rectify_img DESTINATION lib/${PROJECT_NAME})
-install(TARGETS save_stereo_img_continue DESTINATION lib/${PROJECT_NAME})
-install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
-install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)

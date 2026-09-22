@@ -1,10 +1,27 @@
 # hobot_stereonet_utils
 
-English| [简体中文](./README_CN.md)
+A binocular auxiliary package that provides a single image-capture node for collecting
+images from a stereo camera or depth stream.
 
 ## Description
 
-A binocular auxiliary package that provides functionalities such as acquiring binocular images and depth images, and publishing rectified images.
+`save_stereo_img` subscribes to a `sensor_msgs/msg/Image` topic and saves the latest
+frame to disk whenever you press `Enter`. It auto-detects the image encoding from the
+incoming message, so the same binary works for both color and depth streams.
+
+Supported encodings:
+
+| Encoding | Description                           |
+| -------- | ------------------------------------- |
+| `nv12`   | YUV420 (NV12) color, converted to BGR |
+| `rgb8`   | 8-bit RGB, converted to BGR           |
+| `bgr8`   | 8-bit BGR, saved as-is                |
+| `bgra8`  | 8-bit BGRA, converted to BGR          |
+| `rgba8`  | 8-bit RGBA, converted to BGR          |
+| `mono8`  | 8-bit grayscale                       |
+| `mono16` | 16-bit grayscale / depth              |
+
+Color images are saved as 8-bit BGR PNG; `mono16` depth is saved as a 16-bit PNG.
 
 ## Compilation
 
@@ -13,80 +30,40 @@ A binocular auxiliary package that provides functionalities such as acquiring bi
 bash ./robot_dev_config/build.sh -p X5 -s hobot_stereonet_utils
 ```
 
-## Running Commands
+## Running
 
-### 1. Acquire Binocular Images and Depth Images
-
-```shell
-# 1. Run the following command in Terminal 1 to start the MIPI binocular camera. You can view the binocular images output by the MIPI camera by entering http://ip:8000. Alternatively, you can use other cameras, but you will need to customize their startup method.
-ros2 launch hobot_stereonet_utils test_mipi_cam.launch.py
-
-# 2.1. Run the following command in Terminal 2 to capture binocular images. Press 'Enter' to capture one image. Note that you should create a directory for saving images before saving.
-mkdir -p ./data/stereo_imgs
-ros2 run hobot_stereonet_utils save_stereo_img --ros-args -p dir:=./data/stereo_imgs
-
-# 2.2. Run the following command in Terminal 2 to capture depth images. Press 'Enter' to capture one image. Note that you should create a directory for saving images before saving.
-mkdir -p ./data/depth_imgs
-ros2 run hobot_stereonet_utils save_depth_img --ros-args -p dir:=./data/depth_imgs
-```
-
-**Running Parameters**
-
-| Name     | Parameter Value                                | Description              |
-| -------- | ---------------------------------------------- | ------------------------ |
-| save_num | Default: 1                                     | Image save sequence      |
-| dir      | Default: Directory for stereo and depth images | Directory to save images |
-
-### 2. Publish Rectified Images
+Start the publisher that outputs the image topic you want to capture, then run:
 
 ```shell
-# Run the following command in Terminal 1 to start the MIPI binocular camera. You can view the binocular images output by the MIPI camera by entering http://ip:8000. Alternatively, you can use other cameras, but you will need to customize their startup method.
-# Image resolution: 1280*640
-ros2 launch hobot_stereonet_utils test_rectify_mipi_cam.launch.py stereo_calib_path:=stereo_8.yaml
-# Image resolution: 1280*960
-ros2 launch hobot_stereonet_utils test_rectify_mipi_cam_1280_960.launch.py stereo_calib_path:=stereo_8.yaml
+# Capture stereo (combined) images
+ros2 run hobot_stereonet_utils save_stereo_img --ros-args \
+  -p sub_topic:=/husq_stereo_cam_node/image_combine_rgb \
+  -p dir:=/userdata/saved/stereo_imgs \
+  -p prefix:=combine
+
+# Capture depth images
+ros2 run hobot_stereonet_utils save_stereo_img --ros-args \
+  -p sub_topic:=/StereoNetNode/stereonet_depth \
+  -p dir:=/userdata/saved/depth_imgs \
+  -p prefix:=depth
 ```
 
-**Running Parameters**
+Press `Enter` to save one frame. The file is written as
+`<dir>/<prefix>_<NNN>.png`, where `<NNN>` is an auto-incrementing sequence number.
 
-| Name              | Parameter Value                | Description           |
-| ----------------- | ------------------------------ | --------------------- |
-| stereo_calib_path | Default: /config/stereo_8.yaml | Calibration file path |
+### Running Parameters
 
-## Running Results
-
-### 1. Acquire Binocular Images and Depth Images
-
-- Terminal 1 Result
-
-![](./doc/test_mipi_cam.png)
-
-- Terminal 2 Result
-
-![](./doc/save_image.png)
-
-### 2. Publish Rectified Images
-
-![](./doc/test_mipi_rectify.png)
+| Name        | Default              | Description                      |
+| ----------- | -------------------- | -------------------------------- |
+| `sub_topic` | `/image_combine_raw` | Image topic to subscribe to      |
+| `dir`       | `./data/calib_imgs`  | Directory where images are saved |
+| `save_num`  | `1`                  | Starting sequence number         |
+| `prefix`    | `img`                | Filename prefix                  |
 
 ## Usage Scenarios
 
 ### Capture Checkerboard Images for Stereo Calibration
 
-You can use it in conjunction with the [stereo calibration GitHub repository](https://github.com/D-Robotics/stereo_calib.git) to calibrate the binocular camera. After capturing images, input them into the calibration program to obtain calibration results.
-
-![](./doc/display_and_save.png)
-
-### Test Stereo Calibration Results
-
-Copy the `stereo_8.yaml` file generated by the [stereo calibration GitHub repository](https://github.com/D-Robotics/stereo_calib.git) to the X5 board, and then run:
-
-```shell
-# Run the following command in Terminal 2 to start the MIPI binocular package. You can view the results by entering http://ip:8000.
-ros2 launch hobot_stereonet stereonet_model_web_visual_v2.launch.py stereo_calib_path:=./stereo_8.yaml
-```
-
-![](./doc/calib_file.png)
-
-![](./doc/test_mipi_stereo.png)
-
+Use the saved images with the
+[stereo calibration repository](https://github.com/D-Robotics/stereo_calib.git) to
+calibrate a stereo camera.
